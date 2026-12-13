@@ -1028,7 +1028,7 @@
               <div class="dash-welcome-quote" id="dash-welcome-quote" style="font-size:13px;opacity:0.92;margin-top:6px;font-style:italic;max-width:520px;line-height:1.5;"></div>
             </div>
             <div class="dash-welcome-badge" id="dash-welcome-badge" style="display:flex;flex-direction:column;align-items:center;gap:6px;">
-              <svg width="64" height="80" viewBox="0 0 200 250" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,0.3))">
+              <svg id="dash-badge-map" width="64" height="80" viewBox="0 0 200 250" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 2px 6px rgba(0,0,0,0.3))">
                 <!-- Simplified India map silhouette -->
                 <path d="M100,10 L130,18 L155,30 L170,50 L175,75 L165,95 L180,115 L185,140 L175,165 L165,180 L155,200 L140,220 L125,238 L110,248 L100,242 L90,248 L75,238 L60,220 L45,200 L35,180 L25,165 L15,140 L20,115 L35,95 L25,75 L30,50 L45,30 L70,18 Z" fill="#FF9933" opacity="0.9"/>
                 <path d="M100,10 L130,18 L155,30 L170,50 L175,75 L165,95 L180,115 L185,140 L175,165 L165,180 L155,200 L140,220 L125,238 L110,248 L100,242 L100,130 Z" fill="#138808" opacity="0.85"/>
@@ -1042,7 +1042,8 @@
                   <line x1="90" y1="130" x2="110" y2="130"/>
                 </g>
               </svg>
-              <span style="font-size:11px;font-weight:700;letter-spacing:0.08em;opacity:0.95;">🇮🇳 INDIA</span>
+              <img id="dash-badge-flag" alt="" width="72" style="display:none;border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,0.3);">
+              <span id="dash-badge-name" style="font-size:11px;font-weight:700;letter-spacing:0.08em;opacity:0.95;"></span>
             </div>
           </div>
 
@@ -1458,7 +1459,30 @@
       function updateCurrencyLabels(){
         const sym = state.currencySymbol;
         document.querySelectorAll('.cur-sym').forEach(el => el.textContent = sym);
-        // India map badge is static — no override needed
+        updateCountryBadge();
+      }
+
+      // Shows the user's selected country in the welcome banner
+      function updateCountryBadge(){
+        const map = document.getElementById('dash-badge-map');
+        const flag = document.getElementById('dash-badge-flag');
+        const label = document.getElementById('dash-badge-name');
+        if(!map || !flag || !label) return;
+
+        const c = COUNTRIES_DATA.find(x => x.code === state.country) || COUNTRIES_DATA[0];
+        // Flag emoji is built from the two-letter country code (IN -> 🇮🇳)
+        const emoji = String.fromCodePoint(...[...c.code].map(ch => 127397 + ch.charCodeAt(0)));
+        label.textContent = `${emoji} ${c.name.toUpperCase()}`;
+
+        // India keeps its map artwork; every other country shows its flag
+        const isIndia = c.code === 'IN';
+        map.style.display = isIndia ? '' : 'none';
+        flag.style.display = isIndia ? 'none' : '';
+        flag.alt = `${c.name} flag`;
+        if(!isIndia){
+          flag.onerror = () => { flag.style.display = 'none'; };
+          flag.src = `https://flagcdn.com/w160/${c.code.toLowerCase()}.png`;
+        }
       }
 
       function fyStartYearOf(d, startMonth = state.fyStartMonth){
