@@ -825,6 +825,18 @@
       display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px;
       flex-shrink:0;
     }
+    .goal-inputs textarea { width:100%; box-sizing:border-box; padding:7px 8px; border:1px solid var(--rule); background:var(--input-bg); color:var(--ink); font:13px 'IBM Plex Sans',sans-serif; border-radius:4px; resize:vertical; }
+    .goal-inputs input, .goal-inputs select { box-sizing:border-box; }
+    .goal-inputs .hidden { display:none; }
+    .mg-card { border:1px solid var(--rule); border-radius:10px; padding:14px; margin-bottom:12px; overflow-wrap:anywhere; }
+    .mg-head { display:flex; justify-content:space-between; gap:10px; font-weight:600; }
+    .mg-bar { height:9px; background:var(--rule); border-radius:5px; overflow:hidden; margin:8px 0; }
+    .mg-bar div { height:100%; background:var(--green); }
+    .mg-add { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .mg-add input, .mg-add button, .mg-head button { padding:7px 9px; border:1px solid var(--rule); border-radius:5px; background:var(--input-bg); color:var(--ink); font-size:13px; }
+    .mg-add input { flex:1; min-width:120px; }
+    .mg-add button { background:var(--brand); color:#fff; cursor:pointer; }
+    .mg-head button { cursor:pointer; font-size:11px; color:var(--rust); }
   </style>
 </head>
 <body>
@@ -992,6 +1004,9 @@
         </div>
         <div class="side-item" data-page="goals">
           <span class="side-ic">◎</span><span>Goal planner</span>
+        </div>
+        <div class="side-item" data-page="mygoal">
+          <span class="side-ic">★</span><span>My Goal</span>
         </div>
         <div class="side-item" data-page="settings">
           <span class="side-ic">⚙</span><span>Settings</span>
@@ -1175,6 +1190,29 @@
               <div class="gp-sub">Best-performing public options for <b id="gp-country-label"></b>, ranked by published recent performance · AI-assisted · public information only</div>
               <div id="goal-invest-out"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- ===== MY GOAL PAGE ===== -->
+        <div class="page hidden" id="page-mygoal">
+          <div class="panel">
+            <h2>Create a goal</h2>
+            <div class="goal-inputs">
+              <div><label for="mg-name">Goal Name *</label><input type="text" id="mg-name" maxlength="80" placeholder="e.g. Family holiday"></div>
+              <div><label for="mg-category">Goal Category *</label><select id="mg-category"><option value="">Select category</option><option>Emergency fund</option><option>Home</option><option>Vehicle</option><option>Education</option><option>Travel</option><option>Wedding</option><option>Retirement</option><option>Gadget</option><option>Other</option></select></div>
+              <div><label for="mg-target">Target Amount (<span class="cur-sym">₹</span>) *</label><input type="number" id="mg-target" min="0" placeholder="0"></div>
+              <div><label for="mg-saved">Already Saved (<span class="cur-sym">₹</span>)</label><input type="number" id="mg-saved" min="0" placeholder="0"></div>
+              <div><label for="mg-date">Target Date *</label><input type="date" id="mg-date" title="Select target date"></div>
+              <div><label for="mg-frequency">Contribution Frequency</label><select id="mg-frequency"><option value="weekly">Weekly</option><option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="custom">Custom</option></select></div>
+              <div class="full hidden" id="mg-days-wrap"><label for="mg-days">Remind me every (days) *</label><input type="number" id="mg-days" min="1" max="365" placeholder="e.g. 15"></div>
+              <div class="full"><label for="mg-amount"><span id="mg-amount-label">Monthly</span> Contribution Amount (<span class="cur-sym">₹</span>)</label><input type="number" id="mg-amount" min="0" placeholder="0"></div>
+              <div class="full"><label for="mg-desc">Description (Optional)</label><textarea id="mg-desc" rows="2" maxlength="300"></textarea></div>
+              <button type="button" class="full add-btn" id="mg-create">Create Goal</button>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>My goals</h2>
+            <div id="mg-list"></div>
           </div>
         </div>
 
@@ -1451,6 +1489,7 @@
         type: 'income',
         categories: JSON.parse(JSON.stringify(DEFAULT_CATS)),
         recurring: [],
+        goals: [],
         notifications: [],
         notifSettings: { inApp: true, email: true, leadDays: 7 }
       };
@@ -1543,7 +1582,7 @@
       // another account's data on the same browser. storageUid is '' while signed out (nothing is
       // read or written then).
       let storageUid = '';
-      const USER_KEYS = ['ledger-transactions','ledger-recurring','ledger-notifications','ledger-notif-settings','ledger-categories','ledger-user-prefs'];
+      const USER_KEYS = ['ledger-transactions','ledger-recurring','ledger-notifications','ledger-notif-settings','ledger-categories','ledger-user-prefs','ledger-goals'];
       const skey = base => storageUid ? base + ':' + storageUid : null;
       function lsGet(base){ const k = skey(base); if(!k) return null; try { return localStorage.getItem(k); } catch(e){ return null; } }
       function lsSet(base, val){ const k = skey(base); if(!k) return; try { localStorage.setItem(k, JSON.stringify(val)); } catch(e){ console.error('storage save failed', e); } }
@@ -1552,6 +1591,7 @@
       function resetUserState(){
         state.transactions = [];
         state.recurring = [];
+        state.goals = [];
         state.notifications = [];
         state.notifSettings = { inApp: true, email: true, leadDays: 7 };
         state.categories = JSON.parse(JSON.stringify(DEFAULT_CATS));
@@ -1587,6 +1627,7 @@
           claimLegacyData(user);
           try { const raw = lsGet('ledger-transactions'); if(raw) state.transactions = JSON.parse(raw); } catch(e){}
           try { const r = lsGet('ledger-recurring'); if(r) state.recurring = JSON.parse(r); } catch(e){}
+          try { const g = lsGet('ledger-goals'); if(g) state.goals = JSON.parse(g); } catch(e){}
           try { const n = lsGet('ledger-notifications'); if(n) state.notifications = JSON.parse(n); } catch(e){}
           try { const ns = lsGet('ledger-notif-settings'); if(ns) state.notifSettings = Object.assign(state.notifSettings, JSON.parse(ns)); } catch(e){}
           try { const c = lsGet('ledger-categories'); if(c) state.categories = JSON.parse(c); } catch(e){}
@@ -1605,6 +1646,7 @@
         }
         updateCurrencyLabels();
         await processRecurring();
+        processGoalReminders();
         if(window.renderNotifBell) window.renderNotifBell();
         render();
       }
@@ -3283,6 +3325,7 @@
       initDashBot();
 
       function render(){
+        renderGoals();
         updateCurrencyLabels();
         renderRail();
         renderEntryAndList();
@@ -3393,9 +3436,132 @@
         btn.addEventListener('click', () => exportReport(btn.dataset.kind));
       });
 
+      // ---- My Goal ----
+      function escGoal(v){ return String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'); }
+      function saveGoals(){ lsSet('ledger-goals', state.goals); }
+      const goalSaved = g => g.saved + g.contributions.reduce((t,c) => t + c.amount, 0);
+
+      // Date of the k-th reminder, counted from the day the goal was created
+      function goalDueDate(g, k){
+        const d = parseLocalDate(g.created);
+        if(g.frequency === 'weekly' || g.frequency === 'custom'){
+          d.setDate(d.getDate() + k * (g.frequency === 'weekly' ? 7 : g.days));
+          return d;
+        }
+        const months = k * (g.frequency === 'quarterly' ? 3 : 1);
+        const last = new Date(d.getFullYear(), d.getMonth() + months + 1, 0).getDate();
+        return new Date(d.getFullYear(), d.getMonth() + months, Math.min(d.getDate(), last));
+      }
+
+      // Next reminder after a given date; the target date itself is the final one
+      function goalNextDue(g, after){
+        for(let k=1; k<20000; k++){
+          const d = isoDate(goalDueDate(g, k));
+          if(d > g.targetDate) break;
+          if(d > after) return d;
+        }
+        return g.targetDate > after ? g.targetDate : '';
+      }
+
+      function processGoalReminders(){
+        if(!storageUid || !state.notifSettings.inApp) return;
+        const todayIso = isoDate(new Date());
+        let changed = false;
+        state.goals.forEach(g => {
+          if(goalSaved(g) >= g.target) return;
+          // If several dates were missed, only the latest one is notified
+          let due = '', next = goalNextDue(g, g.lastNotified || g.created);
+          while(next && next <= todayIso){ due = next; next = goalNextDue(g, next); }
+          if(!due) return;
+          const left = g.target - goalSaved(g);
+          state.notifications.unshift({ id:'g'+Date.now()+Math.floor(Math.random()*1000), goalId:g.id, title:'Goal: ' + g.name, amount:Math.min(g.amount, left), dueDate:due, read:false, createdAt:Date.now() });
+          g.lastNotified = due;
+          changed = true;
+        });
+        if(changed){ saveNotifications(); saveGoals(); if(window.renderNotifBell) window.renderNotifBell(); }
+      }
+
+      function renderGoals(){
+        const list = document.getElementById('mg-list');
+        if(!list) return;
+        if(!state.goals.length){ list.innerHTML = '<div class="muted">No goals yet. Fill in the form to create your first one.</div>'; return; }
+        const todayIso = isoDate(new Date());
+        list.innerHTML = state.goals.map(g => {
+          const saved = goalSaved(g), left = Math.max(0, g.target - saved);
+          const pct = Math.min(100, Math.floor(saved / g.target * 100));
+          const next = goalNextDue(g, todayIso);
+          const status = !left ? 'Goal reached 🎉' : (g.targetDate < todayIso ? 'Target date has passed' : (next ? 'Next reminder: ' + next : 'Target date is today'));
+          const history = g.contributions.slice(-3).reverse().map(c => `${c.date}: ${fmtMoney(c.amount)}`).join(' · ');
+          return `<div class="mg-card" data-id="${g.id}">
+            <div class="mg-head"><span>${escGoal(g.name)} <span class="muted">(${escGoal(g.category)})</span></span><button type="button" class="mg-del">Delete</button></div>
+            <div class="mg-bar"><div style="width:${pct}%"></div></div>
+            <div>${fmtMoney(saved)} of ${fmtMoney(g.target)} (${pct}%), ${fmtMoney(left)} to go</div>
+            <div class="muted">Target date: ${g.targetDate}. ${status}</div>
+            ${g.desc ? `<div class="muted">${escGoal(g.desc)}</div>` : ''}
+            ${history ? `<div class="muted">Recent: ${history}</div>` : ''}
+            <div class="mg-add">
+              <input type="number" min="0" class="mg-add-amt" aria-label="Contribution amount" placeholder="Amount" value="${left && g.amount ? Math.min(g.amount, left) : ''}">
+              <button type="button">Add contribution</button>
+            </div>
+          </div>`;
+        }).join('');
+
+        list.querySelectorAll('.mg-card').forEach(card => {
+          const g = state.goals.find(x => x.id === card.dataset.id);
+          card.querySelector('.mg-add button').onclick = () => {
+            const input = card.querySelector('.mg-add-amt');
+            const amount = parseFloat(input.value);
+            if(!(amount > 0)){ input.value = ''; input.placeholder = 'Enter an amount above 0'; input.focus(); return; }
+            g.contributions.push({ amount, date: isoDate(new Date()) });
+            state.notifications.forEach(n => { if(n.goalId === g.id) n.read = true; });
+            saveGoals(); saveNotifications(); renderGoals();
+            if(window.renderNotifBell) window.renderNotifBell();
+          };
+          card.querySelector('.mg-del').onclick = () => {
+            if(!confirm(`Delete the goal "${g.name}" and its contributions?`)) return;
+            state.goals = state.goals.filter(x => x !== g);
+            state.notifications = state.notifications.filter(n => n.goalId !== g.id);
+            saveGoals(); saveNotifications(); renderGoals();
+            if(window.renderNotifBell) window.renderNotifBell();
+          };
+        });
+      }
+
+      (function initMyGoal(){
+        const el = id => document.getElementById(id);
+        el('mg-frequency').onchange = () => {
+          const f = el('mg-frequency').value;
+          el('mg-days-wrap').classList.toggle('hidden', f !== 'custom');
+          el('mg-amount-label').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+        };
+        el('mg-create').onclick = () => {
+          const name = el('mg-name').value.trim(), category = el('mg-category').value;
+          const target = parseFloat(el('mg-target').value), saved = parseFloat(el('mg-saved').value || '0');
+          const amount = parseFloat(el('mg-amount').value || '0');
+          const targetDate = el('mg-date').value, frequency = el('mg-frequency').value;
+          const days = parseInt(el('mg-days').value, 10);
+          if(!checkFields([
+            ['mg-name', name ? '' : 'Goal name is required.'],
+            ['mg-category', category ? '' : 'Select a category.'],
+            ['mg-target', target > 0 ? '' : 'Enter a target amount greater than 0.'],
+            ['mg-saved', saved >= 0 ? '' : 'Amount cannot be negative.'],
+            ['mg-date', targetDate > isoDate(new Date()) ? '' : 'Select a future date.'],
+            ['mg-days', frequency !== 'custom' || (days >= 1 && days <= 365) ? '' : 'Enter days between 1 and 365.'],
+            ['mg-amount', amount >= 0 ? '' : 'Amount cannot be negative.']
+          ])) return;
+          state.goals.push({ id:'mg'+Date.now(), name, category, target, saved, targetDate, frequency, days: frequency === 'custom' ? days : 0, amount, desc: el('mg-desc').value.trim(), created: isoDate(new Date()), contributions: [] });
+          saveGoals();
+          ['mg-name','mg-category','mg-target','mg-saved','mg-date','mg-days','mg-amount','mg-desc'].forEach(i => el(i).value = '');
+          renderGoals();
+        };
+        // Check for due reminders while the app stays open
+        setInterval(processGoalReminders, 60 * 60 * 1000);
+        document.addEventListener('visibilitychange', () => { if(!document.hidden) processGoalReminders(); });
+      })();
+
       // ---- Sidebar Navigation ----
       (function initSidebarNav(){
-        const pages = { dashboard: 'page-dashboard', transactions: 'page-transactions', goals: 'page-goals', settings: 'page-settings' };
+        const pages = { dashboard: 'page-dashboard', transactions: 'page-transactions', goals: 'page-goals', mygoal: 'page-mygoal', settings: 'page-settings' };
         const navItems = document.querySelectorAll('.sidebar .side-item[data-page]');
         function showPage(name){
           Object.entries(pages).forEach(([key, pageId]) => {
@@ -4370,12 +4536,13 @@
           }
           itemsHost.innerHTML = state.notifications.map(n => `
             <div class="notif-item ${n.read?'':'unread'}" data-id="${n.id}">
-              <div class="ni-title">${n.title} — ${fmtMoney(n.amount)}</div>
-              <div class="ni-meta">Due ${n.dueDate}</div>
+              <div class="ni-title">${n.goalId ? escGoal(n.title) : n.title}${n.goalId && !n.amount ? '' : ' — ' + fmtMoney(n.amount)}</div>
+              <div class="ni-meta">${n.goalId ? 'Add your contribution · ' : ''}Due ${n.dueDate}</div>
             </div>`).join('');
           itemsHost.querySelectorAll('.notif-item').forEach(el => el.onclick = () => {
             const n = state.notifications.find(x => x.id === el.dataset.id);
             if(n){ n.read = true; saveNotifications(); renderNotifs(); }
+            if(n && n.goalId){ document.querySelector('.side-item[data-page="mygoal"]').click(); panel.classList.add('hidden'); }
           });
         }
         renderNotifs();
